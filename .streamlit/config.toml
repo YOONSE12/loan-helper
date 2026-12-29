@@ -1,0 +1,6 @@
+# Streamlit 설정
+[theme]
+base = "light"              # 밝은 화면으로 고정 (그래프 색을 밝은 배경 기준으로 골랐다)
+
+[browser]
+gatherUsageStats = false    # 사용 통계를 보내지 않는다
