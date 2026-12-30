@@ -469,3 +469,8 @@ AI에게 시킨 일, 생긴 오류, 고친 방법을 단계별로 적는다.
 - README의 화면 사진(`docs/screenshots/step6-cutoff20.jpg`)은 옛 모습 그대로다.
 - 다른 브라우저(Safari 등)에서는 보지 않았다.
 - Ollama가 왜 잠깐 꺼져 있었는지는 모른다. 이 작업에서 끈 적은 없다.
+
+### README 화면 사진 교체 (2026-12-30)
+
+- README 맨 위의 사진을 새 화면(기준 20%)으로 바꿨다: `docs/screenshots/app-cutoff20.jpg`
+- 옛 사진 `step6-cutoff20.jpg`는 6단계 기록이 가리키고 있어서 지우지 않고 남겼다.
