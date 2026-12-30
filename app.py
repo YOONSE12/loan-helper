@@ -25,7 +25,8 @@ from labels import format_money, format_value
 from profit import best_cutoff, by_cutoff, curve, load_scored
 
 # 그래프 색 (밝은 배경 기준으로 구분 검사를 통과한 값)
-BLUE = "#257de0"        # 선, 그리고 "연체 확률을 내림"
+TEAL = "#008573"        # 주 색(청록): 위쪽 띠, 기준별 변화 그래프의 선. .streamlit/config.toml의 primaryColor와 같다
+BLUE = "#257de0"        # "연체 확률을 내림"
 RED = "#ec4647"         # "연체 확률을 올림"
 INK = "#191919"         # 글자
 INK_SOFT = "#666666"    # 축, 보조 글자, 기준선
@@ -83,7 +84,7 @@ def style(chart, height):
     """모든 그래프에 같은 모양(글꼴, 눈금선, 축 색)을 입힌다."""
     return (
         chart.properties(height=height)
-        .configure(font="system-ui, -apple-system, 'Segoe UI', sans-serif")
+        .configure(font="system-ui, -apple-system, 'Segoe UI', sans-serif", background="#ffffff")
         .configure_view(stroke=None)
         .configure_axis(
             gridColor=GRID, domainColor=AXIS, tickColor=AXIS,
@@ -110,12 +111,12 @@ def cutoff_chart(table, column, y_title, cutoff, recommended, height=260):
         alt.Tooltip(f"{column}:Q", title=y_title, format=",.2f"),
     ]
     base = alt.Chart(table)
-    line = base.mark_line(color=BLUE, strokeWidth=2).encode(x=x, y=y)
+    line = base.mark_line(color=TEAL, strokeWidth=2).encode(x=x, y=y)
 
     # 마우스를 올린 위치와 가장 가까운 점을 보여준다
     hover = alt.selection_point(fields=["기준"], nearest=True, on="pointerover", empty=False)
     hover_dot = (
-        base.mark_point(size=110, filled=True, color=BLUE, stroke="white", strokeWidth=2)
+        base.mark_point(size=110, filled=True, color=TEAL, stroke="white", strokeWidth=2)
         .encode(x=x, y=y, opacity=alt.condition(hover, alt.value(1), alt.value(0)), tooltip=tips)
         .add_params(hover)
     )
@@ -124,7 +125,7 @@ def cutoff_chart(table, column, y_title, cutoff, recommended, height=260):
     now = table[table["기준"] == cutoff]
     now_dot = (
         alt.Chart(now)
-        .mark_point(size=130, filled=True, color=BLUE, stroke="white", strokeWidth=2, opacity=1)
+        .mark_point(size=130, filled=True, color=TEAL, stroke="white", strokeWidth=2, opacity=1)
         .encode(x=x, y=y, tooltip=tips)
     )
 
@@ -219,239 +220,268 @@ table = get_curve(cost_rate)
 result = table[table["기준"] == cutoff].iloc[0]
 everyone = get_all_approved(cost_rate)
 
-# ── 제목 ──
-st.title("AI 대출 심사 도우미")
+# ── 위쪽 띠와 카드 모양 ──
+# 색과 글자 크기는 .streamlit/config.toml에서 정한다. 여기서는 설정 파일로 할 수 없는
+# 두 가지(청록색 띠, 흰 둥근 카드)만 꾸민다. key로 이름 붙인 칸만 골라서 꾸민다.
+st.html(
+    f"""
+<style>
+.st-key-topbar {{
+    background: {TEAL}; border-radius: 1.5rem; padding: 1.6rem 2rem 1.4rem; gap: 0.9rem;
+}}
+.st-key-topbar h1 {{ color: #ffffff; font-size: 1.9rem; line-height: 1.3; padding: 0; }}
+.st-key-topbar p {{ margin: 0.5rem 0 0; line-height: 2; }}
+.st-key-topbar a {{
+    color: #ffffff; font-weight: 700; text-decoration: none; margin-right: 1.6rem;
+    display: inline-block; white-space: nowrap;   /* 메뉴 이름이 단어 중간에서 줄바꿈되지 않게 한다 */
+}}
+.st-key-topbar a:hover, .st-key-topbar a:focus {{ text-decoration: underline; }}
+[class*="st-key-card_"] {{
+    background: #ffffff; border: none; border-radius: 1.5rem;
+    box-shadow: 0 4px 16px rgba(0, 60, 50, 0.08); padding: 1.6rem 1.8rem;
+}}
+</style>
+"""
+)
+with st.container(key="topbar"):
+    st.title("AI 대출 심사 도우미", anchor=False)
+    st.markdown(
+        "[① 결과](#result) [② 기준별 변화](#curve) [③ 고객 살펴보기](#customer) "
+        "[④ AI 심사 의견](#opinion) [⑤ 가정과 한계](#limits)"
+    )
 st.caption(
     f"36개월 대출만 다룹니다. 아래 숫자는 모두 2015년에 실행된 대출 {len(test):,}건(시험용)에 "
     "이 승인 기준을 적용했을 때의 실제 결과입니다."
 )
 
 # ── ① 이 기준의 결과 ──
-st.subheader(f"① 연체 확률 {cutoff}% 이하만 승인하면")
-# 창이 좁으면 긴 숫자(예: 1,428만 달러)가 "1,428…"처럼 잘린다.
-# 그래서 숫자 글자를 조금 줄이고 총이익 칸을 넓게 잡는다.
-st.markdown(
-    "<style>[data-testid='stMetricValue'] {font-size: 1.9rem;}</style>",
-    unsafe_allow_html=True,
-)
-col1, col2, col3, col4 = st.columns([1, 1, 1.7, 1])
-col1.metric(
-    "승인율", f"{result['승인율']:.1f}%",
-    help="전체 고객 중 승인한 비율",
-)
-col2.metric(
-    "연체율", f"{result['연체율']:.2f}%",
-    delta=f"{result['연체율'] - everyone['연체율']:+.2f}%p", delta_color="inverse",
-    help="승인한 고객 중 실제로 연체한 비율. 낮을수록 좋습니다.",
-)
-col3.metric(
-    "총이익", format_money(result["총이익"]),
-    delta=("+" if result["총이익"] >= everyone["총이익"] else "") + format_money(result["총이익"] - everyone["총이익"]),
-    help="승인한 대출의 손익을 모두 더한 값",
-)
-col4.metric(
-    "이익률", f"{result['이익률']:.2f}%",
-    delta=f"{result['이익률'] - everyone['이익률']:+.2f}%p",
-    help="총이익 ÷ 승인한 대출에 빌려준 돈",
-)
-st.caption(
-    f"승인 {int(result['승인건수']):,}건, 거절 {int(result['거절건수']):,}건. "
-    f"숫자 아래의 화살표는 전원 승인했을 때(연체율 {everyone['연체율']:.2f}%, "
-    f"총이익 {format_money(everyone['총이익'])}, 이익률 {everyone['이익률']:.2f}%)와 비교한 차이입니다."
-)
-
-if result["승인건수"] < MIN_APPROVED:
-    st.warning(
-        f"승인한 고객이 {int(result['승인건수']):,}명뿐입니다. 인원이 적어서 연체율과 이익률은 믿기 어렵습니다.",
-        icon="⚠️",
+with st.container(border=True, key="card_result"):
+    st.subheader(f"① 연체 확률 {cutoff}% 이하만 승인하면", anchor="result")
+    # 창이 좁으면 긴 숫자(예: 1,428만 달러)가 "1,428…"처럼 잘린다.
+    # 그래서 총이익 칸을 넓게 잡는다. 숫자 글자 크기는 .streamlit/config.toml에서 조금 줄였다.
+    # 숫자마다 테두리를 두르면 안쪽 여백만큼 더 좁아져서 다시 잘리므로 테두리는 두르지 않는다.
+    col1, col2, col3, col4 = st.columns([1, 1, 1.7, 1])
+    col1.metric(
+        "승인율", f"{result['승인율']:.1f}%",
+        help="전체 고객 중 승인한 비율",
     )
+    col2.metric(
+        "연체율", f"{result['연체율']:.2f}%",
+        delta=f"{result['연체율'] - everyone['연체율']:+.2f}%p", delta_color="inverse",
+        help="승인한 고객 중 실제로 연체한 비율. 낮을수록 좋습니다.",
+    )
+    col3.metric(
+        "총이익", format_money(result["총이익"]),
+        delta=("+" if result["총이익"] >= everyone["총이익"] else "") + format_money(result["총이익"] - everyone["총이익"]),
+        help="승인한 대출의 손익을 모두 더한 값",
+    )
+    col4.metric(
+        "이익률", f"{result['이익률']:.2f}%",
+        delta=f"{result['이익률'] - everyone['이익률']:+.2f}%p",
+        help="총이익 ÷ 승인한 대출에 빌려준 돈",
+    )
+    st.caption(
+        f"승인 {int(result['승인건수']):,}건, 거절 {int(result['거절건수']):,}건. "
+        f"숫자 아래의 화살표는 전원 승인했을 때(연체율 {everyone['연체율']:.2f}%, "
+        f"총이익 {format_money(everyone['총이익'])}, 이익률 {everyone['이익률']:.2f}%)와 비교한 차이입니다."
+    )
+
+    if result["승인건수"] < MIN_APPROVED:
+        st.warning(
+            f"승인한 고객이 {int(result['승인건수']):,}명뿐입니다. 인원이 적어서 연체율과 이익률은 믿기 어렵습니다.",
+            icon="⚠️",
+        )
 
 # ── ② 기준에 따른 변화 ──
-st.subheader("② 기준에 따라 어떻게 달라지나")
-chart_table = table.assign(총이익_만달러=table["총이익"] / 10_000)
-st.markdown("**총이익**")
-st.altair_chart(
-    cutoff_chart(chart_table, "총이익_만달러", "총이익 (만 달러)", cutoff, recommended),
-    width="stretch", theme=None,
-)
-left, right = st.columns(2)
-with left:
-    st.markdown("**승인율**")
+with st.container(border=True, key="card_curve"):
+    st.subheader("② 기준에 따라 어떻게 달라지나", anchor="curve")
+    chart_table = table.assign(총이익_만달러=table["총이익"] / 10_000)
+    st.markdown("**총이익**")
     st.altair_chart(
-        cutoff_chart(chart_table, "승인율", "승인율 (%)", cutoff, recommended, height=220),
+        cutoff_chart(chart_table, "총이익_만달러", "총이익 (만 달러)", cutoff, recommended),
         width="stretch", theme=None,
     )
-with right:
-    st.markdown("**승인한 고객의 연체율**")
-    st.altair_chart(
-        cutoff_chart(chart_table[chart_table["승인건수"] >= MIN_APPROVED],
-                     "연체율", "연체율 (%)", cutoff, recommended, height=220),
-        width="stretch", theme=None,
-    )
-    st.caption(f"승인 건수가 {MIN_APPROVED}건 미만인 기준은 연체율이 크게 흔들려서 그래프에서 뺐습니다.")
-with st.expander("그래프의 숫자를 표로 보기"):
-    shown = table.copy()
-    shown[["승인율", "연체율", "이익률"]] = shown[["승인율", "연체율", "이익률"]].round(2)
-    shown[["총이익", "건당이익"]] = shown[["총이익", "건당이익"]].round(0)
-    st.dataframe(shown, hide_index=True, width="stretch")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**승인율**")
+        st.altair_chart(
+            cutoff_chart(chart_table, "승인율", "승인율 (%)", cutoff, recommended, height=220),
+            width="stretch", theme=None,
+        )
+    with right:
+        st.markdown("**승인한 고객의 연체율**")
+        st.altair_chart(
+            cutoff_chart(chart_table[chart_table["승인건수"] >= MIN_APPROVED],
+                         "연체율", "연체율 (%)", cutoff, recommended, height=220),
+            width="stretch", theme=None,
+        )
+        st.caption(f"승인 건수가 {MIN_APPROVED}건 미만인 기준은 연체율이 크게 흔들려서 그래프에서 뺐습니다.")
+    with st.expander("그래프의 숫자를 표로 보기"):
+        shown = table.copy()
+        shown[["승인율", "연체율", "이익률"]] = shown[["승인율", "연체율", "이익률"]].round(2)
+        shown[["총이익", "건당이익"]] = shown[["총이익", "건당이익"]].round(0)
+        st.dataframe(shown, hide_index=True, width="stretch")
 
 # ── ③ 고객 살펴보기 ──
-st.subheader("③ 고객 살펴보기")
+with st.container(border=True, key="card_customer"):
+    st.subheader("③ 고객 살펴보기", anchor="customer")
 
-threshold = cutoff / 100
-approved_mask = test["default_prob"] <= threshold
-groups = {
-    "거절된 고객": test[~approved_mask].sort_values("default_prob", ascending=False),
-    "기준 근처 고객": test[(test["default_prob"] - threshold).abs() <= NEAR_RANGE]
-        .assign(거리=lambda d: (d["default_prob"] - threshold).abs()).sort_values("거리"),
-    "승인된 고객": test[approved_mask].sort_values("id"),
-}
-
-
-def reset_customer():
-    """고객 묶음을 바꾸면 그 묶음의 첫 고객을 고르도록 표시해 둔다."""
-    st.session_state["reset_customer"] = True
+    threshold = cutoff / 100
+    approved_mask = test["default_prob"] <= threshold
+    groups = {
+        "거절된 고객": test[~approved_mask].sort_values("default_prob", ascending=False),
+        "기준 근처 고객": test[(test["default_prob"] - threshold).abs() <= NEAR_RANGE]
+            .assign(거리=lambda d: (d["default_prob"] - threshold).abs()).sort_values("거리"),
+        "승인된 고객": test[approved_mask].sort_values("id"),
+    }
 
 
-def pick_random():
-    """현재 묶음에서 무작위로 한 명을 고른다."""
-    people = groups[st.session_state["group"]]
-    if len(people):
-        st.session_state["customer"] = people.sample(1)["id"].iloc[0]
+    def reset_customer():
+        """고객 묶음을 바꾸면 그 묶음의 첫 고객을 고르도록 표시해 둔다."""
+        st.session_state["reset_customer"] = True
 
 
-pick_col, button_col = st.columns([3, 1], vertical_alignment="bottom")
-with pick_col:
-    group_name = st.radio(
-        "어떤 고객을 볼까요?", list(groups), horizontal=True, key="group", on_change=reset_customer,
-        help=f"기준 근처 고객은 연체 확률이 승인 기준에서 ±{NEAR_RANGE*100:.0f}%포인트 안에 있는 고객입니다.",
-    )
-people = groups[group_name]
-with button_col:
-    st.button("무작위로 한 명 뽑기", on_click=pick_random, width="stretch", disabled=len(people) == 0)
+    def pick_random():
+        """현재 묶음에서 무작위로 한 명을 고른다."""
+        people = groups[st.session_state["group"]]
+        if len(people):
+            st.session_state["customer"] = people.sample(1)["id"].iloc[0]
 
-if len(people) == 0:
-    message = "이 기준에서는 이 묶음에 해당하는 고객이 없습니다. 승인 기준을 바꾸거나 다른 묶음을 골라 보세요."
-    if st.session_state.get("customer") is not None:
-        message += " 아래에는 방금 보던 고객을 그대로 보여줍니다."
-    st.info(message)
 
-picked = None   # AI 의견에 넘길 고객 정보. 고른 고객이 없으면 None으로 둔다.
-if len(people) > 0 or st.session_state.get("customer") is not None:
-    # 목록에는 묶음의 앞쪽 일부만 보여준다 (전부 보여주면 느리다).
-    options = list(people["id"].head(LIST_SIZE))
-    current = st.session_state.get("customer")
-    if st.session_state.pop("reset_customer", False) or current is None:
-        current = options[0] if options else current
-    # 기준을 바꿔도 보던 고객이 그대로 남도록, 고른 고객은 항상 목록에 넣는다.
-    if current is not None and current not in options:
-        options = [current] + options
-    st.session_state["customer"] = current
-
-    prob_by_id = test.set_index("id")["default_prob"]
-    if len(people) > 0:
-        pick_label = f"고객 고르기 ({group_name} {len(people):,}명 중 {min(len(people), LIST_SIZE)}명 표시)"
-    else:
-        pick_label = "고객 고르기 (방금 보던 고객)"
-    customer_id = st.selectbox(
-        pick_label, options, key="customer",
-        format_func=lambda i: f"대출 번호 {i} · 연체 확률 {prob_by_id[i]*100:.1f}%",
-    )
-    customer = test[test["id"] == customer_id]
-    row = customer.iloc[0]
-    prob = row["default_prob"]
-    is_approved = prob <= threshold
-
-    info_col, reason_col = st.columns([2, 3], gap="large")
-    with info_col:
-        st.metric("모델이 계산한 연체 확률", f"{prob*100:.1f}%")
-        if is_approved:
-            st.success(f"**승인** · 연체 확률이 기준 {cutoff}% 이하입니다.", icon="✅")
-        else:
-            st.error(f"**거절** · 연체 확률이 기준 {cutoff}%를 넘습니다.", icon="⛔")
-        actual = "연체 확정" if row[TARGET_COL] == 1 else "상환 완료"
-        st.write(f"실제 결과: **{actual}** (모델은 이 정보를 보지 않고 계산했습니다)")
-        facts = pd.DataFrame({
-            "항목": ["대출 금액", "연소득", "신용 점수", "소득 대비 부채 비율", "대출 목적", "주택 소유 형태", "근속 연수"],
-            "값": [format_value(c, row[c]) for c in
-                  ["loan_amnt", "annual_inc", "fico_score", "dti", "purpose", "home_ownership", "emp_length_years"]],
-        })
-        st.dataframe(facts, hide_index=True, width="stretch")
-
-    with reason_col:
-        st.markdown("**평균 고객과 비교해 연체 확률을 올리거나 내린 주요 이유**")
-        reasons = reason_table(bundle, customer)
-        if len(reasons) == 0:
-            st.write("평균 고객과 뚜렷하게 다른 점이 없습니다.")
-        else:
-            st.altair_chart(reason_chart(reasons), width="stretch", theme=None)
-            for _, r in reasons.iterrows():
-                st.write(f"- {r['항목']} **{r['값']}**: 연체 확률을 {r['방향']} (영향 {r['크기']})")
-        st.caption(
-            "이유는 모델의 가중치로 계산한 것입니다. 오른쪽으로 뻗은 막대는 연체 확률을 올린 이유, "
-            "왼쪽으로 뻗은 막대는 내린 이유이고, 막대가 길수록 영향이 큽니다. 영향이 작은 항목은 보여주지 않습니다."
+    pick_col, button_col = st.columns([3, 1], vertical_alignment="bottom")
+    with pick_col:
+        group_name = st.radio(
+            "어떤 고객을 볼까요?", list(groups), horizontal=True, key="group", on_change=reset_customer,
+            help=f"기준 근처 고객은 연체 확률이 승인 기준에서 ±{NEAR_RANGE*100:.0f}%포인트 안에 있는 고객입니다.",
         )
-    picked = {"연체 확률": prob, "승인": is_approved, "이유": reasons}
+    people = groups[group_name]
+    with button_col:
+        st.button("무작위로 한 명 뽑기", on_click=pick_random, width="stretch", disabled=len(people) == 0)
+
+    if len(people) == 0:
+        message = "이 기준에서는 이 묶음에 해당하는 고객이 없습니다. 승인 기준을 바꾸거나 다른 묶음을 골라 보세요."
+        if st.session_state.get("customer") is not None:
+            message += " 아래에는 방금 보던 고객을 그대로 보여줍니다."
+        st.info(message)
+
+    picked = None   # AI 의견에 넘길 고객 정보. 고른 고객이 없으면 None으로 둔다.
+    if len(people) > 0 or st.session_state.get("customer") is not None:
+        # 목록에는 묶음의 앞쪽 일부만 보여준다 (전부 보여주면 느리다).
+        options = list(people["id"].head(LIST_SIZE))
+        current = st.session_state.get("customer")
+        if st.session_state.pop("reset_customer", False) or current is None:
+            current = options[0] if options else current
+        # 기준을 바꿔도 보던 고객이 그대로 남도록, 고른 고객은 항상 목록에 넣는다.
+        if current is not None and current not in options:
+            options = [current] + options
+        st.session_state["customer"] = current
+
+        prob_by_id = test.set_index("id")["default_prob"]
+        if len(people) > 0:
+            pick_label = f"고객 고르기 ({group_name} {len(people):,}명 중 {min(len(people), LIST_SIZE)}명 표시)"
+        else:
+            pick_label = "고객 고르기 (방금 보던 고객)"
+        customer_id = st.selectbox(
+            pick_label, options, key="customer",
+            format_func=lambda i: f"대출 번호 {i} · 연체 확률 {prob_by_id[i]*100:.1f}%",
+        )
+        customer = test[test["id"] == customer_id]
+        row = customer.iloc[0]
+        prob = row["default_prob"]
+        is_approved = prob <= threshold
+
+        info_col, reason_col = st.columns([2, 3], gap="large")
+        with info_col:
+            st.metric("모델이 계산한 연체 확률", f"{prob*100:.1f}%")
+            if is_approved:
+                st.success(f"**승인** · 연체 확률이 기준 {cutoff}% 이하입니다.", icon="✅")
+            else:
+                st.error(f"**거절** · 연체 확률이 기준 {cutoff}%를 넘습니다.", icon="⛔")
+            actual = "연체 확정" if row[TARGET_COL] == 1 else "상환 완료"
+            st.write(f"실제 결과: **{actual}** (모델은 이 정보를 보지 않고 계산했습니다)")
+            facts = pd.DataFrame({
+                "항목": ["대출 금액", "연소득", "신용 점수", "소득 대비 부채 비율", "대출 목적", "주택 소유 형태", "근속 연수"],
+                "값": [format_value(c, row[c]) for c in
+                      ["loan_amnt", "annual_inc", "fico_score", "dti", "purpose", "home_ownership", "emp_length_years"]],
+            })
+            st.dataframe(facts, hide_index=True, width="stretch")
+
+        with reason_col:
+            st.markdown("**평균 고객과 비교해 연체 확률을 올리거나 내린 주요 이유**")
+            reasons = reason_table(bundle, customer)
+            if len(reasons) == 0:
+                st.write("평균 고객과 뚜렷하게 다른 점이 없습니다.")
+            else:
+                st.altair_chart(reason_chart(reasons), width="stretch", theme=None)
+                for _, r in reasons.iterrows():
+                    st.write(f"- {r['항목']} **{r['값']}**: 연체 확률을 {r['방향']} (영향 {r['크기']})")
+            st.caption(
+                "이유는 모델의 가중치로 계산한 것입니다. 오른쪽으로 뻗은 막대는 연체 확률을 올린 이유, "
+                "왼쪽으로 뻗은 막대는 내린 이유이고, 막대가 길수록 영향이 큽니다. 영향이 작은 항목은 보여주지 않습니다."
+            )
+        picked = {"연체 확률": prob, "승인": is_approved, "이유": reasons}
 
 # ── ④ AI 심사 의견 ──
-st.subheader("④ AI 심사 의견")
-st.caption(
-    "위의 숫자와 이유를 이 컴퓨터에서 돌아가는 AI(Ollama)가 쉬운 문장으로 풀어 씁니다. "
-    "AI는 숫자를 계산하지 않고, 승인 여부도 정하지 않습니다."
-)
-
-# AI에게 넘길 자료: 화면에 보이는 숫자와 고객의 이유를 그대로 담는다.
-facts = build_facts(
-    cutoff, cost_pct, result, everyone, recommended,
-    table[table["기준"] == recommended].iloc[0], len(test), MIN_APPROVED, picked,
-)
-facts_key = facts_to_text(facts)
-saved = st.session_state.setdefault("opinions", {})   # 이미 만든 AI 의견을 기억해 둔다
-
-if st.button("AI 심사 의견 만들기", type="primary"):
-    if facts_key in saved:
-        opinion = saved[facts_key]          # 같은 조건이면 다시 묻지 않는다
-    else:
-        with st.spinner("AI가 의견을 쓰는 중입니다. 이 컴퓨터에서 돌아가서 시간이 조금 걸립니다..."):
-            opinion = generate_opinion(facts)
-        if opinion["출처"] == "ai":
-            saved[facts_key] = opinion      # 자동 요약은 기억하지 않는다 (다음에 다시 AI에게 묻도록)
-    st.session_state["last_opinion"] = (facts_key, opinion)
-
-last = st.session_state.get("last_opinion")
-if last and last[0] == facts_key:
-    opinion = last[1]
-elif facts_key in saved:
-    opinion = saved[facts_key]
-else:
-    opinion = None
-
-if opinion is None:
-    if last:
-        st.info("승인 기준, 비용률 또는 고객이 바뀌었습니다. 버튼을 누르면 지금 조건에 맞는 의견을 새로 만듭니다.")
-elif opinion["출처"] == "ai":
-    with st.container(border=True):
-        st.markdown(opinion["글"])
+with st.container(border=True, key="card_opinion"):
+    st.subheader("④ AI 심사 의견", anchor="opinion")
     st.caption(
-        f"Ollama({opinion['모델']})가 쓴 글입니다. 숫자는 모델과 프로그램이 계산했고, "
-        "글에 나온 숫자가 모두 아래 자료에 있는 숫자인지 검사를 통과했습니다."
+        "위의 숫자와 이유를 이 컴퓨터에서 돌아가는 AI(Ollama)가 쉬운 문장으로 풀어 씁니다. "
+        "AI는 숫자를 계산하지 않고, 승인 여부도 정하지 않습니다."
     )
-else:
-    st.warning("지금은 AI를 쓸 수 없어서, 프로그램이 정해진 문장 틀에 숫자를 넣어 만든 자동 요약을 보여줍니다.", icon="⚠️")
-    with st.container(border=True):
-        st.markdown(opinion["글"])
-    st.caption(f"AI를 쓰지 못한 이유: {opinion['메모']}")
 
-with st.expander("AI에게 준 자료 보기"):
-    st.caption("AI는 아래 자료만 받습니다. 고객의 실제 상환 결과와 원본 데이터는 넘기지 않습니다.")
-    st.json(facts)
+    # AI에게 넘길 자료: 화면에 보이는 숫자와 고객의 이유를 그대로 담는다.
+    facts = build_facts(
+        cutoff, cost_pct, result, everyone, recommended,
+        table[table["기준"] == recommended].iloc[0], len(test), MIN_APPROVED, picked,
+    )
+    facts_key = facts_to_text(facts)
+    saved = st.session_state.setdefault("opinions", {})   # 이미 만든 AI 의견을 기억해 둔다
+
+    if st.button("AI 심사 의견 만들기", type="primary"):
+        if facts_key in saved:
+            opinion = saved[facts_key]          # 같은 조건이면 다시 묻지 않는다
+        else:
+            with st.spinner("AI가 의견을 쓰는 중입니다. 이 컴퓨터에서 돌아가서 시간이 조금 걸립니다..."):
+                opinion = generate_opinion(facts)
+            if opinion["출처"] == "ai":
+                saved[facts_key] = opinion      # 자동 요약은 기억하지 않는다 (다음에 다시 AI에게 묻도록)
+        st.session_state["last_opinion"] = (facts_key, opinion)
+
+    last = st.session_state.get("last_opinion")
+    if last and last[0] == facts_key:
+        opinion = last[1]
+    elif facts_key in saved:
+        opinion = saved[facts_key]
+    else:
+        opinion = None
+
+    if opinion is None:
+        if last:
+            st.info("승인 기준, 비용률 또는 고객이 바뀌었습니다. 버튼을 누르면 지금 조건에 맞는 의견을 새로 만듭니다.")
+    elif opinion["출처"] == "ai":
+        with st.container(border=True):
+            st.markdown(opinion["글"])
+        st.caption(
+            f"Ollama({opinion['모델']})가 쓴 글입니다. 숫자는 모델과 프로그램이 계산했고, "
+            "글에 나온 숫자가 모두 아래 자료에 있는 숫자인지 검사를 통과했습니다."
+        )
+    else:
+        st.warning("지금은 AI를 쓸 수 없어서, 프로그램이 정해진 문장 틀에 숫자를 넣어 만든 자동 요약을 보여줍니다.", icon="⚠️")
+        with st.container(border=True):
+            st.markdown(opinion["글"])
+        st.caption(f"AI를 쓰지 못한 이유: {opinion['메모']}")
+
+    with st.expander("AI에게 준 자료 보기"):
+        st.caption("AI는 아래 자료만 받습니다. 고객의 실제 상환 결과와 원본 데이터는 넘기지 않습니다.")
+        st.json(facts)
 
 # ── ⑤ 가정과 한계 ──
-st.subheader("⑤ 계산에 쓴 가정과 한계")
-assume_col, limit_col = st.columns(2, gap="large")
-with assume_col:
-    st.markdown(
-        f"""
+with st.container(border=True, key="card_limits"):
+    st.subheader("⑤ 계산에 쓴 가정과 한계", anchor="limits")
+    assume_col, limit_col = st.columns(2, gap="large")
+    with assume_col:
+        st.markdown(
+            f"""
 **이익 계산의 가정**
 
 1. 대출 1건의 손익 = 실제로 갚은 총액 − 빌려준 금액 − 회수 수수료 − 비용
@@ -460,12 +490,12 @@ with assume_col:
 4. 돈의 시간 가치는 반영하지 않습니다. 3년간 오간 돈을 단순히 더합니다.
 5. 이자율은 Lending Club이 실제로 매긴 값 그대로이며, 승인 기준을 바꿔도 달라지지 않는다고 봅니다.
 """
-    )
-with limit_col:
-    metrics = bundle["metrics"]     # 모델을 학습할 때 저장해 둔 성능 숫자
-    gap = metrics["시험용 실제 연체율"] - metrics["시험용 예측 연체율"]
-    st.markdown(
-        f"""
+        )
+    with limit_col:
+        metrics = bundle["metrics"]     # 모델을 학습할 때 저장해 둔 성능 숫자
+        gap = metrics["시험용 실제 연체율"] - metrics["시험용 예측 연체율"]
+        st.markdown(
+            f"""
 **이 도구의 한계**
 
 - Lending Club이 **이미 승인한 고객만** 볼 수 있습니다. 거절된 신청자의 결과는 데이터에 없습니다.
@@ -474,4 +504,4 @@ with limit_col:
 - 모델은 2015년의 연체율을 실제보다 {gap:.2f}%포인트 낮게 봤습니다.
 - 연체 확률은 모델(로지스틱 회귀)이 계산합니다. AI는 결과를 설명만 합니다.
 """
-    )
+        )

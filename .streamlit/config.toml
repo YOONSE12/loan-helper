@@ -1,6 +1,22 @@
 # Streamlit 설정
+# 색과 모양은 은행 사이트 느낌(청록색 띠, 옅은 바탕, 흰 둥근 카드)으로 맞췄다 (10단계).
+
 [theme]
-base = "light"              # 밝은 화면으로 고정 (그래프 색을 밝은 배경 기준으로 골랐다)
+base = "light"                          # 밝은 화면으로 고정 (그래프 색을 밝은 배경 기준으로 골랐다)
+primaryColor = "#008573"                # 주 색(청록). 막대, 버튼, 선택 표시. 흰 글자가 잘 보이도록 조금 어둡게 잡았다
+backgroundColor = "#F1F7F6"             # 바탕: 아주 옅은 청록빛 회색
+secondaryBackgroundColor = "#E6EFED"    # 입력 칸, 표 머리 등의 바탕
+textColor = "#111111"                   # 글자
+linkColor = "#006DDF"                   # 링크
+borderColor = "#DCE6E4"                 # 테두리
+baseRadius = "large"                    # 모서리를 둥글게
+headingFontWeights = 700                # 제목은 굵게
+metricValueFontSize = "1.6rem"          # 큰 숫자의 크기. 창 너비 1024에서도 "-2,267만 달러"가 잘리지 않는 크기
+metricValueFontWeight = 700
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"             # 왼쪽 설정 칸은 흰색
+secondaryBackgroundColor = "#F1F7F6"
 
 [browser]
-gatherUsageStats = false    # 사용 통계를 보내지 않는다
+gatherUsageStats = false                # 사용 통계를 보내지 않는다
