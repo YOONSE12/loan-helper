@@ -33,7 +33,7 @@
 
 1. **승인 기준 막대**: 움직이면 승인율, 연체율, 총이익, 이익률이 바뀝니다.
 2. **고객별 연체 확률과 이유**: 고객을 고르면 모델이 계산한 연체 확률과, 그 확률을 올리거나 내린 주요 이유를 보여줍니다.
-3. **AI 심사 의견**: 버튼을 누르면 Gemini가 결과를 쉬운 문장으로 정리합니다.
+3. **AI 심사 의견**: 버튼을 누르면 내 컴퓨터에서 돌아가는 AI(Ollama)가 결과를 쉬운 문장으로 정리합니다. 자료가 컴퓨터 밖으로 나가지 않습니다.
 
 ## 만든 방법
 
@@ -44,9 +44,9 @@
 | 예측 모델 | 로지스틱 회귀로 연체 확률 계산. 2012~2014년으로 학습하고 2015년으로 시험 | 시험용 AUC 0.6586, [docs/model-report.md](docs/model-report.md) |
 | 이익 계산 | 승인 기준별 승인율, 연체율, 이익을 실제 상환 기록으로 계산 | [docs/profit-report.md](docs/profit-report.md) |
 | 화면 | Streamlit으로 막대, 그래프, 고객별 이유 표시 | `app.py` |
-| AI 의견 | Gemini가 숫자를 문장으로 정리. 숫자 검사와 자동 요약 포함 | `src/ai_opinion.py` |
+| AI 의견 | Ollama(로컬 AI)가 숫자를 문장으로 정리. 숫자 검사와 자동 요약 포함 | `src/ai_opinion.py` |
 
-사용한 도구: Python, SQLite, scikit-learn(로지스틱 회귀), Streamlit, Altair, Gemini API
+사용한 도구: Python, SQLite, scikit-learn(로지스틱 회귀), Streamlit, Altair, Ollama(내 컴퓨터에서 돌아가는 AI)
 
 ## 지킨 규칙
 
@@ -95,18 +95,32 @@ python src/train_model.py               # 모델 학습, models/model.joblib에 
 
 제대로 됐다면 마지막 명령의 출력에 `우리 모델, 시험용: 0.6586`이 나옵니다.
 
-### 4. (선택) AI 의견용 API 키 넣기
-
-키가 없어도 화면은 동작합니다. 이 경우 AI 의견 자리에는 프로그램이 만든 자동 요약이 나옵니다.
-
-1. [Google AI Studio](https://aistudio.google.com)에서 Gemini API 키를 만듭니다.
-2. `.env.example`을 복사해 `.env`를 만들고 키를 넣습니다.
+세 줄을 한 번에 실행하고 싶으면 아래 한 줄을 써도 됩니다 (이익 표까지 함께 출력됩니다).
 
 ```bash
-cp .env.example .env
+python run_all.py
 ```
 
-`.env`는 `.gitignore`에 들어 있어서 git에 올라가지 않습니다.
+결과가 문서에 적힌 값과 같은지는 아래 명령으로 점검합니다. 모든 줄에 `통과`가 나오면 정상입니다. 인터넷과 Ollama가 없어도 돌아갑니다.
+
+```bash
+python check.py
+```
+
+### 4. (선택) AI 의견용 Ollama 준비
+
+AI 의견은 인터넷의 AI 서비스가 아니라 내 컴퓨터에서 돌아가는 [Ollama](https://ollama.com)가 씁니다. API 키가 필요 없습니다.
+
+Ollama가 없어도 화면은 동작합니다. 이 경우 AI 의견 자리에는 프로그램이 만든 자동 요약이 나옵니다.
+
+1. [ollama.com](https://ollama.com)에서 Ollama를 받아 설치하고 실행합니다.
+2. 터미널에서 모델을 받습니다 (약 3.4GB).
+
+```bash
+ollama pull gemma3:4b
+```
+
+다른 모델을 쓰고 싶으면 `.env.example`을 복사해 `.env`를 만들고 `OLLAMA_MODEL`에 모델 이름을 적습니다.
 
 ### 5. 화면 실행
 
@@ -128,6 +142,8 @@ python src/profit.py                        # 승인 기준별 이익 표
 ```
 loan-helper/
 ├── app.py                 화면
+├── run_all.py             데이터 정리부터 이익 계산까지 한 번에 실행
+├── check.py               결과가 문서의 값과 같은지 자동 점검
 ├── src/
 │   ├── columns.py         열 목록과 설정 (예측용, 이익 계산용 구분)
 │   ├── prepare_data.py    데이터 정리
@@ -163,6 +179,7 @@ loan-helper/
 - **모델은 2015년의 연체율을 실제보다 1.36%포인트 낮게 봤습니다.**
 - **결과는 비용률 가정에 크게 좌우됩니다.** 이익의 절대 금액보다 기준에 따른 변화를 봐야 합니다.
 - **AI 의견의 숫자 검사는 완벽하지 않습니다.** 자료에 없는 숫자는 잡아내지만, 자료에 있는 숫자를 엉뚱한 항목에 붙이는 실수는 잡지 못합니다.
+- **AI 의견은 내 컴퓨터에서 돌아가는 작은 모델(`gemma3:4b`)이 씁니다.** 자료가 밖으로 나가지 않는 대신, 큰 AI 서비스보다 표현이 어색하거나 설명이 부정확할 수 있고, 답이 나오는 데 10~30초가 걸립니다. 숫자와 이유는 화면의 ①~③이 기준이고, AI 의견은 그것을 풀어 쓴 참고 글입니다.
 
 ## 문서
 

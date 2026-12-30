@@ -95,6 +95,14 @@ def main():
     print("\n■ 가중치 (양수면 연체 확률을 올리고, 음수면 내린다)")
     print(weight_table(bundle).to_string(index=False))
 
+    # 화면에서 보여줄 성능 숫자를 모델 묶음에 함께 넣어 둔다.
+    # 화면에 숫자를 글자로 직접 적어 두면, 모델을 다시 학습했을 때 서로 어긋날 수 있기 때문이다.
+    bundle["metrics"] = {
+        "시험용 AUC": float(roc_auc_score(y_test, p_test)),
+        "시험용 예측 연체율": float(p_test.mean() * 100),
+        "시험용 실제 연체율": float(y_test.mean() * 100),
+    }
+
     # ── 저장 ──
     os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
     joblib.dump(bundle, MODEL_PATH)

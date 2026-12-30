@@ -52,22 +52,6 @@ def score_to_proba(score):
     return 1 / (1 + np.exp(-score))
 
 
-def top_reasons(bundle, customer, n=3):
-    """고객 1명의 연체 확률을 올린 이유와 내린 이유를 n개씩 돌려준다.
-
-    customer는 고객 1명의 정보가 담긴 한 줄짜리 표(DataFrame)다.
-    """
-    impact = contributions(bundle, customer).iloc[0]
-    table = pd.DataFrame({
-        "항목": [FEATURE_LABELS[c] for c in impact.index],
-        "값": [customer.iloc[0][c] for c in impact.index],
-        "영향": impact.values,
-    })
-    up = table[table["영향"] > 0].sort_values("영향", ascending=False).head(n)
-    down = table[table["영향"] < 0].sort_values("영향").head(n)
-    return up.reset_index(drop=True), down.reset_index(drop=True)
-
-
 # 영향이 이 값보다 작은 항목은 이유로 보여주지 않는다.
 # 작은 영향까지 보여주면 "불량 기록이 있어서 확률이 내려갔다"처럼
 # 상식과 반대인 설명이 나와 오해를 부르기 때문이다.

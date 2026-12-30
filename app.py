@@ -9,6 +9,7 @@
   - AI 심사 의견: src/ai_opinion.py (7단계)
 """
 
+
 import sys
 
 sys.path.insert(0, "src")   # src 폴더의 파일을 불러올 수 있게 한다
@@ -227,7 +228,13 @@ st.caption(
 
 # ── ① 이 기준의 결과 ──
 st.subheader(f"① 연체 확률 {cutoff}% 이하만 승인하면")
-col1, col2, col3, col4 = st.columns(4)
+# 창이 좁으면 긴 숫자(예: 1,428만 달러)가 "1,428…"처럼 잘린다.
+# 그래서 숫자 글자를 조금 줄이고 총이익 칸을 넓게 잡는다.
+st.markdown(
+    "<style>[data-testid='stMetricValue'] {font-size: 1.9rem;}</style>",
+    unsafe_allow_html=True,
+)
+col1, col2, col3, col4 = st.columns([1, 1, 1.7, 1])
 col1.metric(
     "승인율", f"{result['승인율']:.1f}%",
     help="전체 고객 중 승인한 비율",
@@ -324,7 +331,10 @@ with button_col:
     st.button("무작위로 한 명 뽑기", on_click=pick_random, width="stretch", disabled=len(people) == 0)
 
 if len(people) == 0:
-    st.info("이 기준에서는 이 묶음에 해당하는 고객이 없습니다. 승인 기준을 바꾸거나 다른 묶음을 골라 보세요.")
+    message = "이 기준에서는 이 묶음에 해당하는 고객이 없습니다. 승인 기준을 바꾸거나 다른 묶음을 골라 보세요."
+    if st.session_state.get("customer") is not None:
+        message += " 아래에는 방금 보던 고객을 그대로 보여줍니다."
+    st.info(message)
 
 picked = None   # AI 의견에 넘길 고객 정보. 고른 고객이 없으면 None으로 둔다.
 if len(people) > 0 or st.session_state.get("customer") is not None:
@@ -339,9 +349,12 @@ if len(people) > 0 or st.session_state.get("customer") is not None:
     st.session_state["customer"] = current
 
     prob_by_id = test.set_index("id")["default_prob"]
+    if len(people) > 0:
+        pick_label = f"고객 고르기 ({group_name} {len(people):,}명 중 {min(len(people), LIST_SIZE)}명 표시)"
+    else:
+        pick_label = "고객 고르기 (방금 보던 고객)"
     customer_id = st.selectbox(
-        f"고객 고르기 ({group_name} {len(people):,}명 중 {min(len(people), LIST_SIZE)}명 표시)",
-        options, key="customer",
+        pick_label, options, key="customer",
         format_func=lambda i: f"대출 번호 {i} · 연체 확률 {prob_by_id[i]*100:.1f}%",
     )
     customer = test[test["id"] == customer_id]
@@ -383,7 +396,7 @@ if len(people) > 0 or st.session_state.get("customer") is not None:
 # ── ④ AI 심사 의견 ──
 st.subheader("④ AI 심사 의견")
 st.caption(
-    "위의 숫자와 이유를 Gemini(AI)가 쉬운 문장으로 풀어 씁니다. "
+    "위의 숫자와 이유를 이 컴퓨터에서 돌아가는 AI(Ollama)가 쉬운 문장으로 풀어 씁니다. "
     "AI는 숫자를 계산하지 않고, 승인 여부도 정하지 않습니다."
 )
 
@@ -399,7 +412,7 @@ if st.button("AI 심사 의견 만들기", type="primary"):
     if facts_key in saved:
         opinion = saved[facts_key]          # 같은 조건이면 다시 묻지 않는다
     else:
-        with st.spinner("AI가 의견을 쓰는 중입니다..."):
+        with st.spinner("AI가 의견을 쓰는 중입니다. 이 컴퓨터에서 돌아가서 시간이 조금 걸립니다..."):
             opinion = generate_opinion(facts)
         if opinion["출처"] == "ai":
             saved[facts_key] = opinion      # 자동 요약은 기억하지 않는다 (다음에 다시 AI에게 묻도록)
@@ -420,7 +433,7 @@ elif opinion["출처"] == "ai":
     with st.container(border=True):
         st.markdown(opinion["글"])
     st.caption(
-        f"Gemini({opinion['모델']})가 쓴 글입니다. 숫자는 모델과 프로그램이 계산했고, "
+        f"Ollama({opinion['모델']})가 쓴 글입니다. 숫자는 모델과 프로그램이 계산했고, "
         "글에 나온 숫자가 모두 아래 자료에 있는 숫자인지 검사를 통과했습니다."
     )
 else:
@@ -449,14 +462,16 @@ with assume_col:
 """
     )
 with limit_col:
+    metrics = bundle["metrics"]     # 모델을 학습할 때 저장해 둔 성능 숫자
+    gap = metrics["시험용 실제 연체율"] - metrics["시험용 예측 연체율"]
     st.markdown(
-        """
+        f"""
 **이 도구의 한계**
 
 - Lending Club이 **이미 승인한 고객만** 볼 수 있습니다. 거절된 신청자의 결과는 데이터에 없습니다.
 - **36개월 대출, 2015년 한 해**의 결과입니다. 시기에 따라 수익성이 크게 다릅니다.
-- 모델의 구분 능력은 높지 않습니다 (AUC 0.6586, 0.5는 동전 던지기, 1.0은 완벽). 고객을 대체로 위험한 순서로 줄 세울 수는 있지만 개별 고객의 연체 여부를 정확히 맞히지는 못합니다.
-- 모델은 2015년의 연체율을 실제보다 1.36%포인트 낮게 봤습니다.
+- 모델의 구분 능력은 높지 않습니다 (AUC {metrics["시험용 AUC"]:.4f}, 0.5는 동전 던지기, 1.0은 완벽). 고객을 대체로 위험한 순서로 줄 세울 수는 있지만 개별 고객의 연체 여부를 정확히 맞히지는 못합니다.
+- 모델은 2015년의 연체율을 실제보다 {gap:.2f}%포인트 낮게 봤습니다.
 - 연체 확률은 모델(로지스틱 회귀)이 계산합니다. AI는 결과를 설명만 합니다.
 """
     )

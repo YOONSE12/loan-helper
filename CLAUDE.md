@@ -12,7 +12,7 @@
 
 ## 도구
 
-Python, SQLite, 로지스틱 회귀, Streamlit, Gemini API (`google-genai`, 7단계에서 추가)
+Python, SQLite, 로지스틱 회귀, Streamlit, Ollama (내 컴퓨터에서 돌아가는 AI. 9단계에서 Gemini 대신 넣음)
 
 여기 없는 도구나 라이브러리가 필요하면 먼저 이유를 설명하고 확인을 받는다.
 
@@ -60,14 +60,25 @@ Python, SQLite, 로지스틱 회귀, Streamlit, Gemini API (`google-genai`, 7단
 - 승인 건수가 300건 미만인 기준은 연체율 그래프에서 빼고 경고를 보여준다.
 - 화면을 고치면 브라우저에 띄워 눈으로 확인한다.
 
-## 정해진 AI 의견 기준 (7단계에서 확정)
+## 정해진 AI 의견 기준 (7단계에서 확정, 9단계에서 Ollama로 바꿈)
 
-- AI 서비스는 Gemini다. 호출은 `src/ai_opinion.py`가 한다. 키는 `.env`의 `GEMINI_API_KEY`에서 읽는다.
-- 모델은 `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-flash` 순서로 쓴다. `.env`에 `GEMINI_MODEL`을 적으면 그 모델을 먼저 쓴다.
+- AI는 내 컴퓨터에서 돌아가는 Ollama다. 호출은 `src/ai_opinion.py`가 파이썬 기본 기능(`urllib`)으로 한다. 인터넷과 API 키를 쓰지 않는다. Gemini는 쓰지 않는다.
+- 모델은 `gemma3:4b`다 (`ollama pull gemma3:4b`로 받는다). `.env`에 `OLLAMA_MODEL`을 적으면 그 모델을 먼저 쓴다. Ollama 주소를 바꾸려면 `OLLAMA_URL`을 적는다.
+- `exaone3.5:2.4b`는 비교해 보니 "늘었다/줄었다"를 거꾸로 쓰는 일이 잦아서 쓰지 않는다.
+- 고객의 이유는 "연체 확률을 올린 이유"와 "연체 확률을 내린 이유"로 나눠서 넘긴다. 한 목록에 섞으면 작은 모델이 방향을 헷갈린다.
+- 작은 모델은 숫자는 맞게 쓰고도 설명을 틀리게 쓸 수 있다. 지시문이나 모델을 바꾸면 여러 번 돌려서 글을 직접 읽고 확인한다.
 - AI에게는 `build_facts`가 만든 자료(화면에 보이는 숫자와 고객의 이유)만 넘긴다. 고객의 실제 상환 결과와 원본 데이터는 넘기지 않는다.
 - AI의 답은 `find_unknown_numbers`로 검사한다. 자료에 없는 숫자가 있으면 그 답은 버린다.
-- AI를 쓸 수 없으면 `template_summary`가 만든 자동 요약을 보여주고, AI가 쓴 글이 아니라고 표시한다.
+- AI를 쓸 수 없으면(Ollama가 꺼져 있음, 모델을 받지 않음, 답이 너무 늦음) `template_summary`가 만든 자동 요약을 보여주고, AI가 쓴 글이 아니라고 표시한다.
 - AI에게 넘기는 숫자를 바꾸면 화면의 숫자 표시와 같은 모양인지 확인한다.
+
+## 정해진 점검 기준 (8단계에서 확정)
+
+- `python run_all.py`는 데이터 정리부터 이익 계산까지 한 번에 다시 만든다.
+- `python check.py`는 결과가 문서의 값과 같은지 점검한다. 코드를 고치면 돌려서 모든 줄이 "통과"인지 확인한다.
+- 화면에 보이는 성능 숫자(AUC 등)는 글자로 적지 않고 모델 파일의 `metrics`에서 읽는다.
+- 국내 통계는 `docs/korea-context.md`에 있다. 국내 연체율과 이 프로젝트의 연체율은 정의가 달라서 그대로 비교하지 않는다.
+- 규칙을 지킨 근거는 `docs/rule-check.md`에 있다.
 
 ## 작업 규칙
 
@@ -77,6 +88,7 @@ Python, SQLite, 로지스틱 회귀, Streamlit, Gemini API (`google-genai`, 7단
 - API 키는 `.env`에만 저장한다. 코드, 로그, 문서에 키를 적지 않는다.
 - `.env`, `data/`, `db/`, `models/`는 `.gitignore`에 추가한다.
 - AI에게 시킨 일, 생긴 오류, 고친 방법을 `docs/ai-log.md`에 기록한다. 단계가 끝날 때마다 갱신한다.
+- 발표 자료(슬라이드, 대본, 예비 화면 사진 등)는 사용자가 직접 시킬 때까지 만들지 않고, 만들자고 추천하지도 않는다. (2026-12-30에 정함. 8단계에서 만든 발표 자료는 이날 지웠다.)
 
 ## 단계
 
@@ -89,7 +101,8 @@ Python, SQLite, 로지스틱 회귀, Streamlit, Gemini API (`google-genai`, 7단
 | 5 | 이익 계산 | 완료 |
 | 6 | 화면 | 완료 |
 | 7 | AI 의견 | 완료 |
-| 8 | 점검과 발표 준비 | 시작 전 |
+| 8 | 점검 (발표 자료는 만들었다가 9단계에서 지움) | 완료 |
+| 9 | AI를 Gemini에서 Ollama로 바꾸기 | 완료 |
 
 단계가 끝나면 이 표의 상태를 바꾼다.
 
