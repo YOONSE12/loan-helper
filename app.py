@@ -22,6 +22,7 @@ from ai_opinion import build_facts, facts_to_text, generate_opinion
 from columns import COST_RATE_DEFAULT, TARGET_COL
 from explain import load_model, reason_table
 from labels import format_money, format_value
+from monthly import load_monthly, split_summary
 from profit import best_cutoff, by_cutoff, curve, load_scored
 
 # 그래프 색 (밝은 배경 기준으로 구분 검사를 통과한 값)
@@ -76,6 +77,13 @@ def get_recommended(cost_rate):
     """추천 기준(%). 답을 미리 보지 않도록 학습용에서 고른다."""
     train, _ = get_data()
     return int(round(best_cutoff(train, cost_rate) * 100))
+
+
+@st.cache_data
+def get_monthly():
+    """월별 대출 건수와 연체율 (학습용과 시험용 전체 기간). 승인 기준과는 상관없다."""
+    table = load_monthly()
+    return table, split_summary(table)
 
 
 # ───────────────────────── 그래프 ─────────────────────────
@@ -151,6 +159,88 @@ def cutoff_chart(table, column, y_title, cutoff, recommended, height=260):
         )
     layers += [hover_dot, now_dot]
     return style(alt.layer(*layers), height)
+
+
+def month_axis(title):
+    """월별 그래프 두 개가 같이 쓰는 가로축. 한 달이 한 칸이고, 해가 바뀌는 곳에만 연도를 적는다."""
+    return alt.X("yearmonth(날짜):T", title=title, bandPosition=0.5,
+                 axis=alt.Axis(format="%Y년", tickCount="year", grid=False))
+
+
+def monthly_rate_chart(table, summary, height=280):
+    """월별 연체율 선 그래프. 학습용과 시험용의 경계, 두 기간의 평균을 함께 보여준다."""
+    x = month_axis(None)
+    y = alt.Y("연체율:Q", title="연체율 (%)", scale=alt.Scale(domain=[0, 20], nice=False),
+              axis=alt.Axis(minExtent=50))
+    tips = [
+        alt.Tooltip("실행월:N", title="대출이 실행된 달"),
+        alt.Tooltip("구분:N", title="구분"),
+        alt.Tooltip("연체율:Q", title="연체율 (%)", format=".2f"),
+        alt.Tooltip("건수:Q", title="대출 건수", format=","),
+    ]
+    base = alt.Chart(table)
+    line = base.mark_line(color=TEAL, strokeWidth=2).encode(x=x, y=y)
+    hover = alt.selection_point(fields=["실행월"], nearest=True, on="pointerover", empty=False)
+    hover_dot = (
+        base.mark_point(size=110, filled=True, color=TEAL, stroke="white", strokeWidth=2)
+        .encode(x=x, y=y, opacity=alt.condition(hover, alt.value(1), alt.value(0)), tooltip=tips)
+        .add_params(hover)
+    )
+
+    # 두 기간의 평균 연체율: 가로 점선
+    means = summary.assign(끝=summary["끝"] + pd.offsets.MonthBegin(1))
+    mean_lines = (
+        alt.Chart(means).mark_rule(color=INK_SOFT, strokeWidth=1.5, strokeDash=[6, 4])
+        .encode(x=alt.X("시작:T"), x2="끝:T", y="연체율:Q")
+    )
+
+    # 학습용과 시험용의 경계: 세로선과 이름표
+    border = means[means["구분"] == "시험용"]["시작"].iloc[0]
+    labels = pd.DataFrame([
+        {"날짜": border, "구분": row["구분"],
+         "이름": "학습용 (2012~2014년)" if row["구분"] == "학습용" else "시험용 (2015년)",
+         "평균": f"평균 {row['연체율']:.2f}%"}
+        for _, row in summary.iterrows()
+    ])
+    layers = [
+        mean_lines,
+        alt.Chart(labels.head(1)).mark_rule(color=AXIS, strokeWidth=1.5).encode(x="날짜:T"),
+        line,
+    ]
+    for name, align, dx in [("학습용", "right", -8), ("시험용", "left", 8)]:
+        part = labels[labels["구분"] == name]
+        for column, dy, weight in [("이름", 4, "bold"), ("평균", 21, "normal")]:
+            layers.append(
+                alt.Chart(part)
+                .mark_text(color=INK_SOFT, fontSize=12, fontWeight=weight, baseline="top",
+                           align=align, dx=dx, dy=dy)
+                .encode(x="날짜:T", y=alt.value(0), text=f"{column}:N")
+            )
+    layers.append(hover_dot)
+    return style(alt.layer(*layers), height)
+
+
+def monthly_count_chart(table, height=180):
+    """월별 대출 건수 막대 그래프."""
+    tips = [
+        alt.Tooltip("실행월:N", title="대출이 실행된 달"),
+        alt.Tooltip("구분:N", title="구분"),
+        alt.Tooltip("건수:Q", title="대출 건수", format=","),
+    ]
+    bars = (
+        alt.Chart(table)
+        .mark_bar(color=TEAL, cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+        .encode(
+            x=alt.X("yearmonth(날짜):T", title="대출이 실행된 달",
+                    axis=alt.Axis(format="%Y년", tickCount="year", grid=False)),
+            y=alt.Y("건수:Q", title="대출 건수", axis=alt.Axis(minExtent=50, format=",d")),
+            tooltip=tips,
+        )
+    )
+    border = table[table["구분"] == "시험용"].head(1)
+    rule = alt.Chart(border).mark_rule(color=AXIS, strokeWidth=1.5).encode(x="날짜:T")
+    return style(alt.layer(bars, rule), height)
+
 
 
 def reason_chart(reasons):
@@ -247,7 +337,7 @@ with st.container(key="topbar"):
     st.title("AI 대출 심사 도우미", anchor=False)
     st.markdown(
         "[① 결과](#result) [② 기준별 변화](#curve) [③ 고객 살펴보기](#customer) "
-        "[④ AI 심사 의견](#opinion) [⑤ 가정과 한계](#limits)"
+        "[④ AI 심사 의견](#opinion) [⑤ 가정과 한계](#limits) [⑥ 월별 흐름](#monthly)"
     )
 st.caption(
     f"36개월 대출만 다룹니다. 아래 숫자는 모두 2015년에 실행된 대출 {len(test):,}건(시험용)에 "
@@ -504,4 +594,30 @@ with st.container(border=True, key="card_limits"):
 - 모델은 2015년의 연체율을 실제보다 {gap:.2f}%포인트 낮게 봤습니다.
 - 연체 확률은 모델(로지스틱 회귀)이 계산합니다. AI는 결과를 설명만 합니다.
 """
+        )
+
+with st.container(border=True, key="card_monthly"):
+    st.subheader("⑥ 더 살펴보기: 월별 흐름", anchor="monthly")
+    monthly, monthly_summary = get_monthly()
+    train_mean, test_mean = monthly_summary["연체율"]
+    st.markdown(
+        "대출이 **실행된 달**마다 연체율을 따로 계산한 것입니다. 왼쪽의 승인 기준과는 상관없이 "
+        f"전체 {int(monthly['건수'].sum()):,}건을 그대로 셉니다."
+    )
+    st.markdown("**월별 연체율**")
+    st.altair_chart(monthly_rate_chart(monthly, monthly_summary), width="stretch", theme=None)
+    st.markdown("**월별 대출 건수**")
+    st.altair_chart(monthly_count_chart(monthly), width="stretch", theme=None)
+    st.markdown(
+        f"""
+- 모델이 배운 기간(2012~2014년)의 연체율은 평균 **{train_mean:.2f}%**, 시험한 2015년은 평균 **{test_mean:.2f}%** 입니다. 2015년에는 열두 달 모두 학습 기간의 평균보다 높았습니다. 모델이 2015년의 연체율을 실제보다 낮게 본 것(⑤의 한계)과 같은 방향입니다.
+- 2012년은 한 달에 340~910건뿐이라서 연체율이 달마다 크게 흔들립니다. 이 흔들림을 추세로 읽으면 안 됩니다.
+- 여기의 연체율은 "그 달에 실행된 대출 중 결국 갚지 못한 비율"입니다. 그 달에 연체가 생긴 비율이 아닙니다.
+- 왜 2015년에 높아졌는지는 이 데이터만으로는 알 수 없습니다. 앞으로의 연체율을 예측한 것도 아닙니다.
+"""
+    )
+    with st.expander("그래프의 숫자를 표로 보기"):
+        st.dataframe(
+            monthly[["실행월", "구분", "건수", "연체건수", "연체율"]],
+            hide_index=True, width="stretch",
         )

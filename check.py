@@ -16,6 +16,7 @@ sys.path.insert(0, "src")   # src 폴더의 파일을 불러올 수 있게 한�
 from sklearn.metrics import roc_auc_score
 
 import ai_opinion
+import monthly
 from columns import DB_PATH, FEATURE_COLS, INFO_COLS, PROFIT_COLS, TARGET_COL
 from explain import load_model, predict_proba, reason_table
 from profit import best_cutoff, by_cutoff, curve, load_scored
@@ -106,6 +107,17 @@ else:
     os.environ["OLLAMA_URL"] = saved_url
 check("Ollama에 연결이 안 되면 자동 요약이 나옴", opinion["출처"], "자동 요약")
 check("자동 요약의 숫자도 모두 자료에 있는 숫자", ai_opinion.find_unknown_numbers(opinion["글"], facts), [])
+
+print("7. 월별 흐름")
+months = monthly.load_monthly()
+check("월 수 (2012년 1월 ~ 2015년 12월)", len(months), 48)
+check("월별 건수의 합", int(months["건수"].sum()), 100_000)
+check("월별 연체 건수의 합", int(months["연체건수"].sum()), 14_000)
+check("2015년 열두 달의 건수 합 (시험용과 같아야 함)",
+      int(months[months["구분"] == "시험용"]["건수"].sum()), 47_969)
+periods = monthly.split_summary(months).set_index("구분")["연체율"]
+check("학습 기간의 연체율 (%)", float(periods["학습용"]), 13.27)
+check("시험 기간의 연체율 (%)", float(periods["시험용"]), 14.79)
 
 print()
 if failed:

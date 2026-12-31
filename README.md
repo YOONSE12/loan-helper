@@ -134,6 +134,7 @@ streamlit run app.py
 
 ```bash
 python src/run_sql.py sql/02_analysis.sql   # SQL 분석 8가지
+python src/monthly.py                       # 월별 대출 건수와 연체율 (48개월)
 python src/profit.py                        # 승인 기준별 이익 표
 ```
 
@@ -152,11 +153,13 @@ loan-helper/
 │   ├── train_model.py     모델 학습과 성능 확인
 │   ├── explain.py         고객별 연체 확률과 이유 계산
 │   ├── profit.py          이익 계산
+│   ├── monthly.py         월별 흐름 (월별 건수와 연체율)
 │   ├── ai_opinion.py      AI 심사 의견
 │   └── labels.py          화면용 한국어 표현
 ├── sql/
 │   ├── 01_split.sql       학습용과 시험용 나누기
-│   └── 02_analysis.sql    연체 패턴 분석
+│   ├── 02_analysis.sql    연체 패턴 분석
+│   └── 03_monthly.sql     월별 건수와 연체율
 ├── docs/                  분석 결과와 작업 기록
 ├── data/                  원본 데이터 (저장소에 없음)
 ├── db/                    정리된 데이터 (저장소에 없음, 실행하면 생김)
